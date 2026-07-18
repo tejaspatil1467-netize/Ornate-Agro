@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import '../../../../shared/domain/entities/farmer_entity.dart';
 
 /// Firestore data source for farmers
@@ -85,7 +86,16 @@ class FarmerLocalDataSource {
   Future<void> insertFarmer(FarmerEntity farmer) async {
     final map = _entityToMap(farmer);
     map['created_at'] = DateTime.now().millisecondsSinceEpoch;
-    await _firestore.collection(_collectionName).doc(farmer.id).set(map);
+    debugPrint('[Firestore][Stage-4c-5] Writing farmer doc: collection=$_collectionName, id=${farmer.id}');
+    debugPrint('[Firestore][Stage-4c-5]    payload keys: ${map.keys.toList()}');
+    try {
+      await _firestore.collection(_collectionName).doc(farmer.id).set(map);
+      debugPrint('[Firestore][Stage-4c-5] ✅ Firestore set() completed for farmer id=${farmer.id}');
+    } catch (e, st) {
+      debugPrint('[Firestore][Stage-4c-5] ❌ Firestore set() FAILED: $e');
+      debugPrint('[Firestore][Stage-4c-5]    StackTrace: $st');
+      rethrow;
+    }
   }
 
   /// Update farmer
@@ -181,5 +191,25 @@ class FarmerLocalDataSource {
     
     final nextNumber = maxNumber + 1;
     return 'FMR-${nextNumber.toString().padLeft(3, '0')}';
+  }
+  /// Find a farmer by normalized mobile number (digits only).
+  /// Scans all farmers client-side because Firestore cannot query on a
+  /// computed/normalized field unless we store it separately.
+  Future<FarmerEntity?> getFarmerByContact(String normalizedMobile) async {
+    debugPrint('[Firestore][Stage-4b-1] getFarmerByContact: searching for "$normalizedMobile"');
+    final snapshot = await _firestore.collection(_collectionName).get();
+    debugPrint('[Firestore][Stage-4b-1]    total docs in collection: ${snapshot.docs.length}');
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      final stored = (data['contact_number'] as String? ?? '')
+          .replaceAll(RegExp(r'\D'), '');
+      debugPrint('[Firestore][Stage-4b-1]    checking doc ${doc.id}: stored_digits="$stored" vs search="$normalizedMobile" → match=${stored == normalizedMobile}');
+      if (stored == normalizedMobile) {
+        debugPrint('[Firestore][Stage-4b-1] ✅ Match found: doc=${doc.id}');
+        return _mapToEntity(data);
+      }
+    }
+    debugPrint('[Firestore][Stage-4b-1] ℹ️  No match found — farmer is new');
+    return null;
   }
 }

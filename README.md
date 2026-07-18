@@ -6,6 +6,28 @@ A comprehensive mobile application for managing seed distribution to farmers, tr
 
 ---
 
+## 🔥 Firebase Setup (Required)
+
+This app uses **Cloud Firestore** as its database. Before running, you need a real Firebase project:
+
+1. Create a project at [console.firebase.google.com](https://console.firebase.google.com)
+2. Enable **Cloud Firestore** in the Firebase Console
+3. Install FlutterFire CLI:
+   ```bash
+   dart pub global activate flutterfire_cli
+   ```
+4. Run from the project root (replaces the placeholder `firebase_options.dart`):
+   ```bash
+   flutterfire configure --project=<your-firebase-project-id>
+   ```
+5. Deploy Firestore security rules:
+   ```bash
+   firebase deploy --only firestore:rules
+   ```
+
+> **Note:** `lib/core/data/database/firebase_options.dart` currently contains placeholder keys. The app will not connect to Firestore without real credentials.
+
+---
 ## 🚀 Quick Start
 
 ### Prerequisites
@@ -144,10 +166,11 @@ lib/
 
 - **Framework**: Flutter 3.2.0+
 - **State Management**: flutter_bloc
-- **Local Database**: sqflite
+- **Database**: Cloud Firestore (primary, with offline persistence)
+- **Auth Storage**: flutter_secure_storage (session tokens)
 - **File Parsing**: excel, csv
 - **Export**: csv, share_plus, pdf
-- **Security**: flutter_secure_storage
+- **Security**: Firestore Security Rules + flutter_secure_storage
 
 ---
 

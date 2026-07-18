@@ -1,0 +1,100 @@
+rules_version = '2';
+
+// ============================================================
+// Ornate Agro — Firestore Security Rules
+// ============================================================
+//
+// DEVELOPMENT MODE (current): All authenticated requests are allowed.
+// This enables rapid development without authentication setup.
+//
+// PRODUCTION: Uncomment the production rules block below and remove
+// the development block. You will also need to integrate Firebase
+// Authentication and assign role claims to users.
+//
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============================================================
+    // ✅ DEVELOPMENT RULES (Open access — safe for local dev only)
+    // ============================================================
+    match /{document=**} {
+      allow read, write: if true;
+    }
+
+
+    // ============================================================
+    // 🔒 PRODUCTION RULES — Uncomment and remove the block above
+    //    when you integrate Firebase Authentication.
+    //
+    // These rules enforce role-based access control using Firebase
+    // Auth custom claims: { role: "authority" } or { role: "staff" }
+    // ============================================================
+
+    // Helper functions
+    // function isSignedIn() {
+    //   return request.auth != null;
+    // }
+    //
+    // function isAuthority() {
+    //   return isSignedIn() && request.auth.token.role == 'authority';
+    // }
+    //
+    // function isStaff() {
+    //   return isSignedIn() &&
+    //     (request.auth.token.role == 'staff' ||
+    //      request.auth.token.role == 'authority');
+    // }
+    //
+    // // --- Farmers ---
+    // // Staff can read & create; authority can also update & delete
+    // match /farmers/{farmerId} {
+    //   allow read: if isStaff();
+    //   allow create: if isStaff();
+    //   allow update: if isStaff();
+    //   allow delete: if isAuthority();
+    // }
+    //
+    // // --- Distributions ---
+    // // Staff can create & read; authority can amend (update); no deletes
+    // match /distributions/{distId} {
+    //   allow read: if isStaff();
+    //   allow create: if isStaff();
+    //   allow update: if isAuthority();
+    //   allow delete: if false;  // Immutable log — never delete
+    // }
+    //
+    // // --- Contact Logs ---
+    // // Any staff member can create and read
+    // match /contact_logs/{logId} {
+    //   allow read: if isStaff();
+    //   allow create: if isStaff();
+    //   allow update: if false;  // Immutable
+    //   allow delete: if false;  // Immutable
+    // }
+    //
+    // // --- Crop Types ---
+    // // Staff can read; only authority can create/update/delete
+    // match /crop_types/{cropId} {
+    //   allow read: if isStaff();
+    //   allow write: if isAuthority();
+    // }
+    //
+    // // --- Audit Logs ---
+    // // Any staff can create; all staff can read; nobody can modify/delete
+    // match /audit_logs/{auditId} {
+    //   allow read: if isStaff();
+    //   allow create: if isStaff();
+    //   allow update, delete: if false;  // Immutable
+    // }
+    //
+    // // --- Settings ---
+    // // Authority only
+    // match /settings/{settingId} {
+    //   allow read: if isStaff();
+    //   allow write: if isAuthority();
+    // }
+
+  }
+}

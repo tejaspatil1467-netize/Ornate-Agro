@@ -1,7 +1,6 @@
-import 'dart:io';
 import 'package:file_picker/file_picker.dart';
-import 'package:excel/excel.dart' as excel_pkg;
-import 'package:csv/csv.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
+import 'dart:io' as io;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -376,94 +375,94 @@ class _FarmerFormPageState extends State<FarmerFormPage> {
 
   Future<void> _importFromExcel() async {
     try {
+      debugPrint('[Import][Form] Platform: ${kIsWeb ? "Web" : io.Platform.operatingSystem}');
+
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['xlsx', 'xls', 'csv'],
+        type: kIsWeb ? FileType.custom : FileType.any,
+        allowedExtensions: kIsWeb ? ['xlsx', 'xls', 'csv'] : null,
         allowMultiple: false,
+        withData: kIsWeb, // Web: in-memory bytes; native: use file.path
       );
 
-      if (result == null || result.files.isEmpty) return;
+      if (result == null || result.files.isEmpty) {
+        debugPrint('[Import][Form] Picker cancelled — no file selected.');
+        return;
+      }
+      if (!mounted) return;
 
-      setState(() => _isLoading = true);
-      
       final file = result.files.first;
-      final bytes = File(file.path!).readAsBytesSync();
-      final farmers = <FarmerEntity>[];
+      final ext = (file.extension ?? file.name.split('.').last).toLowerCase();
+      debugPrint('[Import][Form] File name: ${file.name}, ext: .$ext');
 
-      if (file.extension == 'csv') {
-        final csvString = String.fromCharCodes(bytes);
-        final rows = const CsvToListConverter().convert(csvString);
-        
-        String cleanString(dynamic val) {
-          if (val == null) return '';
-          String s = val.toString().trim();
-          if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
-          return s;
-        }
+      // Validate extension
+      if (ext != 'xlsx' && ext != 'xls' && ext != 'csv') {
+        throw Exception(
+            'Unsupported format ".$ext". Please select an .xlsx, .xls, or .csv file.');
+      }
 
-        if (rows.length > 1) {
-          for (var i = 1; i < rows.length; i++) {
-            final row = rows[i];
-            if (row.length >= 3) {
-              final assignedCrop = row.length > 3 ? cleanString(row[3]) : '';
-              farmers.add(FarmerEntity(
-                id: generateFarmerId(),
-                fullName: cleanString(row[0]),
-                contactNumber: cleanString(row[1]),
-                village: cleanString(row[2]),
-                plotCount: 1,
-                areaPerPlot: 1.0,
-                assignedCropTypeId: assignedCrop.isNotEmpty ? assignedCrop : 'default',
-              ));
-            }
-          }
+      // .xls: warn then still attempt parsing
+      if (ext == 'xls' && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              '.xls has limited support — attempting import. '
+              'Convert to .xlsx for best results.'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 4),
+        ));
+      }
+
+      // ── Platform-specific byte reading ──────────────────────────────────────
+      List<int> bytes;
+      if (kIsWeb) {
+        if (file.bytes == null) {
+          throw Exception('No file bytes received from the browser.');
         }
+        bytes = file.bytes!;
+        debugPrint('[Import][Form][Web] Bytes received: ${bytes.length}');
       } else {
-        final excel = excel_pkg.Excel.decodeBytes(bytes);
-        
-        String cleanString(dynamic val) {
-          if (val == null) return '';
-          String s = val.toString().trim();
-          if (s.endsWith('.0')) s = s.substring(0, s.length - 2);
-          return s;
+        // Android / iOS / Desktop — read from disk path
+        if (file.path == null) {
+          throw Exception('File path is null on native platform.');
         }
+        final ioFile = io.File(file.path!);
+        final exists = await ioFile.exists();
+        final fileSize = exists ? await ioFile.length() : 0;
 
-        for (final table in excel.tables.keys) {
-          final rows = excel.tables[table]?.rows ?? [];
-          if (rows.length > 1) {
-            for (var i = 1; i < rows.length; i++) {
-              final row = rows[i];
-              if (row.length >= 3) {
-                final assignedCrop = row.length > 3 ? cleanString(row[3]?.value) : '';
-                farmers.add(FarmerEntity(
-                  id: generateFarmerId(),
-                  fullName: cleanString(row[0]?.value),
-                  contactNumber: cleanString(row[1]?.value),
-                  village: cleanString(row[2]?.value),
-                  plotCount: 1,
-                  areaPerPlot: 1.0,
-                  assignedCropTypeId: assignedCrop.isNotEmpty ? assignedCrop : 'default',
-                ));
-              }
-            }
-          }
+        debugPrint('[Import][Form][Android] Path: ${file.path}');
+        debugPrint('[Import][Form][Android] Extension: .$ext');
+        debugPrint('[Import][Form][Android] File exists: $exists');
+        debugPrint('[Import][Form][Android] File size: $fileSize bytes');
+
+        if (!exists) {
+          throw Exception(
+              'File not found at: ${file.path}\nPlease try selecting the file again.');
         }
+        bytes = await ioFile.readAsBytes();
+        debugPrint('[Import][Form][Android] Bytes read: ${bytes.length}');
       }
+      // ────────────────────────────────────────────────────────────────────────
 
-      if (farmers.isNotEmpty && mounted) {
-        context.read<FarmerBloc>().add(FarmerCreateMultipleRequested(farmers));
-      } else if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No valid farmers found in the file')),
-        );
-      }
-    } catch (e) {
+      if (!mounted) return;
+
+      // Delegate to the unified import pipeline (same as FarmersListPage)
+      context.read<FarmerBloc>().add(
+            FarmerImportWithDistributionsRequested(
+              fileBytes: bytes,
+              fileExtension: ext,
+            ),
+          );
+
+      // Navigate back so the list page can show the import summary dialog
+      Navigator.pop(context);
+    } catch (e, st) {
+      debugPrint('[Import][Form] FAILED: $e\n$st');
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error parsing file: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Import failed: $e'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 8),
+        ));
       }
     }
   }

@@ -17,8 +17,7 @@ dependencies:
   # Firebase & Cloud sync
   firebase_core: ^3.0.0
   cloud_firestore: ^5.0.0
-  # Local DB & sync (Req 10)
-  sqflite: ^2.3.0
+  # File system path utilities
   path: ^1.8.3
   path_provider: ^2.1.1
   # Auth & security
@@ -34,8 +33,7 @@ dependencies:
   # File picker for input sheets
   file_picker: ^8.0.0
   # Excel parsing
-  excel: ^3.0.0
-  sqflite_common_ffi_web: ^1.1.1
+  excel: ^4.0.3
   # CSV parsing (already have csv package)
 
 dev_dependencies:

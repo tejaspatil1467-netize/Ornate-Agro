@@ -73,3 +73,19 @@ final class FarmerCreateMultipleRequested extends FarmerEvent {
   @override
   List<Object?> get props => [farmers];
 }
+
+/// Triggers the new header-mapped Excel/CSV import that also creates
+/// a Seed Distribution record for every valid row.
+final class FarmerImportWithDistributionsRequested extends FarmerEvent {
+  const FarmerImportWithDistributionsRequested({
+    required this.fileBytes,
+    required this.fileExtension,
+  });
+
+  final List<int> fileBytes;
+  /// 'csv', 'xlsx', or 'xls' (lowercase)
+  final String fileExtension;
+
+  @override
+  List<Object?> get props => [fileExtension];
+}

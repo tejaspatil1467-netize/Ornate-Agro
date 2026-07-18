@@ -91,18 +91,23 @@ class _OrnateAgroAppState extends State<OrnateAgroApp> {
     // Farmer dependencies
     final farmerLocalDataSource = FarmerLocalDataSource(firestore);
     final farmerRepository = FarmerRepositoryImpl(farmerLocalDataSource);
-    _farmerBloc = FarmerBloc(farmerRepository);
 
     // Distribution dependencies (Req 3)
     final distributionLocalDataSource = DistributionLocalDataSource(firestore);
     final distributionRepository =
         DistributionRepositoryImpl(distributionLocalDataSource);
-    _distributionBloc = DistributionBloc(distributionRepository);
 
     // Crop config dependencies (Req 8)
     final cropTypeLocalDataSource = CropTypeLocalDataSource(firestore);
     final cropTypeRepository = CropTypeRepositoryImpl(cropTypeLocalDataSource);
     final cropTypeBloc = CropTypeBloc(cropTypeRepository);
+
+    _farmerBloc = FarmerBloc(
+      farmerRepository,
+      distributionRepository: distributionRepository,
+      cropTypeDataSource: cropTypeLocalDataSource,
+    );
+    _distributionBloc = DistributionBloc(distributionRepository);
 
     // Classification service (Req 5)
     _classificationService = ClassificationService(

@@ -28,6 +28,10 @@ abstract class FarmerRepository {
 
   /// Get farmers by village
   Future<List<FarmerEntity>> getFarmersByVillage(String village);
+
+  /// Find a farmer by their normalized mobile number (digits only).
+  /// Returns null if not found. Used during Excel import to detect duplicates.
+  Future<FarmerEntity?> getFarmerByContact(String normalizedMobile);
 }
 
 /// Farmer repository exceptions

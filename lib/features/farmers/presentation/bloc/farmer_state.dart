@@ -1,6 +1,6 @@
 part of 'farmer_bloc.dart';
 
-enum FarmerStatus { initial, loading, loaded, failure, success }
+enum FarmerStatus { initial, loading, loaded, failure, success, importDone }
 
 final class FarmerState extends Equatable {
   const FarmerState._({
@@ -9,6 +9,7 @@ final class FarmerState extends Equatable {
     this.farmer,
     this.errorMessage,
     this.successMessage,
+    this.importSummary,
   });
 
   const FarmerState.initial()
@@ -29,12 +30,17 @@ final class FarmerState extends Equatable {
   const FarmerState.success(String msg)
       : this._(status: FarmerStatus.success, successMessage: msg);
 
+  const FarmerState.importDone(ImportSummary summary)
+      : this._(status: FarmerStatus.importDone, importSummary: summary);
+
   final FarmerStatus status;
   final List<FarmerEntity>? farmers;
   final FarmerEntity? farmer;
   final String? errorMessage;
   final String? successMessage;
+  final ImportSummary? importSummary;
 
   @override
-  List<Object?> get props => [status, farmers, farmer, errorMessage, successMessage];
+  List<Object?> get props =>
+      [status, farmers, farmer, errorMessage, successMessage, importSummary];
 }

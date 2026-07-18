@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Required for reading files on Android 9–12. Android 13+ uses the
+         system document/media picker and does not need this permission. -->
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <application
         android:label="ornate_agro"
         android:name="${applicationName}"

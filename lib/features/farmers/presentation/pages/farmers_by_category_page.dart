@@ -173,6 +173,7 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
       Map<FarmerClassification, List<FarmerEntity>> farmersByCategory) async {
     final farmers = _getFilteredAndSortedFarmers(category, farmersByCategory);
     if (farmers.isEmpty) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No farmers to export')),
       );
@@ -329,10 +330,14 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
 
   void _showClassificationChangeDialog(List<FarmerEntity> farmers) {
     FarmerClassification? newClassification;
+    // Capture the page's ScaffoldMessenger before entering the dialog.
+    // The dialog builder will shadow 'context' with its own local context,
+    // so we must hold a reference here to avoid using a deactivated node.
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
           title: const Text('Change Classification'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -352,16 +357,16 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogCtx),
               child: const Text('Cancel'),
             ),
             FilledButton(
               onPressed: newClassification == null
                   ? null
                   : () {
-                      Navigator.pop(context);
-                      // TODO: Implement classification change
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      Navigator.pop(dialogCtx);
+                      // TODO: Implement bulk classification change in bloc
+                      messenger.showSnackBar(
                         SnackBar(
                             content: Text(
                                 'Classification changed to ${newClassification!.name} for ${farmers.length} farmers')),

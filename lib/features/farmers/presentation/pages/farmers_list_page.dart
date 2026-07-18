@@ -1,15 +1,13 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io' as io;
 import 'package:file_picker/file_picker.dart';
-import 'package:excel/excel.dart' as excel_pkg;
-import 'package:csv/csv.dart';
-import 'package:uuid/uuid.dart';
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/routes/app_router.dart';
 import '../../../../shared/domain/entities/farmer_entity.dart';
-import '../../../../core/utils/id_generator.dart';
+import '../../../../features/farmers/domain/models/import_row.dart';
 import '../bloc/farmer_bloc.dart';
 import 'farmer_form_page.dart';
 
@@ -92,9 +90,18 @@ class _FarmersListPageState extends State<FarmersListPage> {
           _buildSearchBar(),
           Expanded(
             child: BlocListener<FarmerBloc, FarmerState>(
-              listenWhen: (prev, curr) => curr.status == FarmerStatus.success,
+              listenWhen: (prev, curr) =>
+                  curr.status == FarmerStatus.success ||
+                  curr.status == FarmerStatus.failure ||
+                  curr.status == FarmerStatus.importDone,
               listener: (context, state) {
-                if (state.successMessage != null) {
+                if (state.status == FarmerStatus.importDone &&
+                    state.importSummary != null) {
+                  _showImportSummaryDialog(context, state.importSummary!);
+                  return;
+                }
+                if (state.status == FarmerStatus.success &&
+                    state.successMessage != null) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(state.successMessage!),
@@ -103,6 +110,16 @@ class _FarmersListPageState extends State<FarmersListPage> {
                     ),
                   );
                   context.read<FarmerBloc>().add(const FarmerLoadRequested());
+                }
+                if (state.status == FarmerStatus.failure &&
+                    state.errorMessage != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(state.errorMessage!),
+                      backgroundColor: Colors.red,
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
                 }
               },
               child: BlocBuilder<FarmerBloc, FarmerState>(
@@ -291,74 +308,154 @@ class _FarmersListPageState extends State<FarmersListPage> {
 
   Future<void> _importFromExcel() async {
     try {
+      debugPrint('[Import] Platform: ${kIsWeb ? "Web" : io.Platform.operatingSystem}');
+
       final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['xlsx', 'xls', 'csv'],
+        type: kIsWeb ? FileType.custom : FileType.any,
+        allowedExtensions: kIsWeb ? ['xlsx', 'xls', 'csv'] : null,
         allowMultiple: false,
+        withData: kIsWeb, // Web: in-memory bytes; native: use file.path
       );
 
-      if (result == null || result.files.isEmpty) return;
+      if (result == null || result.files.isEmpty) {
+        debugPrint('[Import] Picker cancelled — no file selected.');
+        return;
+      }
+      if (!mounted) return;
 
       final file = result.files.first;
-      final bytes = File(file.path!).readAsBytesSync();
-      final farmers = <FarmerEntity>[];
+      final ext = (file.extension ?? file.name.split('.').last).toLowerCase();
+      debugPrint('[Import] File name: ${file.name}, ext: .$ext');
 
-      if (file.extension == 'csv') {
-        final csvString = String.fromCharCodes(bytes);
-        final rows = const CsvToListConverter().convert(csvString);
-        if (rows.length > 1) {
-          for (var i = 1; i < rows.length; i++) {
-            final row = rows[i];
-            if (row.length >= 4) {
-              farmers.add(FarmerEntity(
-                id: generateFarmerId(),
-                fullName: row[0].toString(),
-                contactNumber: row[1].toString(),
-                village: row[2].toString(),
-                plotCount: 1,
-                areaPerPlot: 1.0,
-                assignedCropTypeId: row[3].toString().isNotEmpty ? row[3].toString() : 'default',
-              ));
-            }
-          }
+      // Validate extension
+      if (ext != 'xlsx' && ext != 'xls' && ext != 'csv') {
+        throw Exception(
+            'Unsupported format ".$ext". Please select an .xlsx, .xls, or .csv file.');
+      }
+
+      // .xls: warn then still attempt parsing
+      if (ext == 'xls' && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              '.xls has limited support — attempting import. '
+              'Convert to .xlsx for best results.'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 4),
+        ));
+      }
+
+      // ── Platform-specific byte reading ──────────────────────────────────────
+      List<int> bytes;
+      if (kIsWeb) {
+        if (file.bytes == null) {
+          throw Exception('No file bytes received from the browser.');
         }
+        bytes = file.bytes!;
+        debugPrint('[Import][Web] Bytes received: ${bytes.length}');
       } else {
-        final excel = excel_pkg.Excel.decodeBytes(bytes);
-        for (final table in excel.tables.keys) {
-          final rows = excel.tables[table]?.rows ?? [];
-          if (rows.length > 1) {
-            for (var i = 1; i < rows.length; i++) {
-              final row = rows[i];
-              if (row.length >= 4) {
-                farmers.add(FarmerEntity(
-                  id: generateFarmerId(),
-                  fullName: row[0]?.value?.toString() ?? 'Unknown',
-                  contactNumber: row[1]?.value?.toString() ?? '',
-                  village: row[2]?.value?.toString() ?? '',
-                  plotCount: 1,
-                  areaPerPlot: 1.0,
-                  assignedCropTypeId: row[3]?.value?.toString() ?? 'default',
-                ));
-              }
-            }
-          }
+        // Android / iOS / Desktop: read bytes from the cached file path
+        if (file.path == null) {
+          throw Exception('File path is null on native platform.');
         }
-      }
+        final ioFile = io.File(file.path!);
+        final exists = await ioFile.exists();
+        final fileSize = exists ? await ioFile.length() : 0;
 
-      if (farmers.isNotEmpty && mounted) {
-        context.read<FarmerBloc>().add(FarmerCreateMultipleRequested(farmers));
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No valid farmers found in the file')),
-        );
+        debugPrint('[Import][Android] Path: ${file.path}');
+        debugPrint('[Import][Android] Extension: .$ext');
+        debugPrint('[Import][Android] File exists: $exists');
+        debugPrint('[Import][Android] File size: $fileSize bytes');
+
+        if (!exists) {
+          throw Exception(
+              'File not found at: ${file.path}\nPlease try selecting the file again.');
+        }
+        bytes = await ioFile.readAsBytes();
+        debugPrint('[Import][Android] Bytes read: ${bytes.length}');
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error parsing file: $e')),
-        );
-      }
+      // ────────────────────────────────────────────────────────────────────────
+
+      if (!mounted) return;
+      debugPrint('[Import][Stage-1] ✅ Dispatching FarmerImportWithDistributionsRequested — ext=$ext, bytes=${bytes.length}');
+      context.read<FarmerBloc>().add(
+            FarmerImportWithDistributionsRequested(
+              fileBytes: bytes,
+              fileExtension: ext,
+            ),
+          );
+      debugPrint('[Import][Stage-1] ✅ Event dispatched to FarmerBloc');
+    } catch (e, st) {
+      debugPrint('[Import] FAILED: $e\n$st');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Import failed: $e'),
+        backgroundColor: Colors.red,
+        duration: const Duration(seconds: 8),
+      ));
     }
+  }
+
+  void _showImportSummaryDialog(BuildContext context, ImportSummary summary) {
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Import Complete'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _summaryRow(Icons.person_add, Colors.green,
+                  'New Farmers Created', summary.farmersCreated),
+              _summaryRow(Icons.person, Colors.blue,
+                  'Existing Farmers Found', summary.farmersFound),
+              _summaryRow(Icons.agriculture, Colors.teal,
+                  'Distributions Created', summary.distributionsCreated),
+              _summaryRow(Icons.skip_next, Colors.orange,
+                  'Rows Skipped', summary.rowsSkipped),
+              if (summary.errors.isNotEmpty) ...[
+                const Divider(),
+                Text('Errors (${summary.errors.length})',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, color: Colors.red)),
+                const SizedBox(height: 8),
+                ...summary.errors.map(
+                  (e) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text('• $e',
+                        style: const TextStyle(fontSize: 12, color: Colors.red)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryRow(
+      IconData icon, Color color, String label, int count) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label)),
+          Text('$count',
+              style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: count > 0 ? color : Colors.grey)),
+        ],
+      ),
+    );
   }
 }
 

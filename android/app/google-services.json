@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "363984085599",
+    "project_id": "ornate-agro",
+    "storage_bucket": "ornate-agro.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:363984085599:android:aa61e6b66793cfd9c9b1ea",
+        "android_client_info": {
+          "package_name": "com.example.ornate_agro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAWmt3ldqRJqfAijNNDcukvBHM9z5GFbVA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

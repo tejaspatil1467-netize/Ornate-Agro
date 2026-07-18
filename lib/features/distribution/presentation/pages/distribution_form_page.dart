@@ -45,6 +45,7 @@ class _DistributionFormPageState extends State<DistributionFormPage> {
       firstDate: DateTime(2020),
       lastDate: DateTime.now().add(const Duration(days: 30)),
     );
+    if (!mounted) return;
     if (picked != null) {
       setState(() => _distributionDate = picked);
     }

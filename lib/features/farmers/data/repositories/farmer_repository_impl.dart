@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import '../../../../shared/domain/entities/farmer_entity.dart';
 import '../../domain/repositories/farmer_repository.dart';
 import '../datasources/farmer_local_datasource.dart';
@@ -33,12 +34,16 @@ class FarmerRepositoryImpl implements FarmerRepository {
     final contact = _normalizeContact(farmer.contactNumber).isNotEmpty
         ? _normalizeContact(farmer.contactNumber)
         : farmer.contactNumber;
+    debugPrint('[Repo][Stage-4c-1] createFarmer: name="${farmer.fullName}", contact="$contact"');
     final exists = await _localDataSource.farmerExists(farmer.fullName, contact);
+    debugPrint('[Repo][Stage-4c-2] farmerExists="$exists"');
     if (exists) {
+      debugPrint('[Repo][Stage-4c-2] ❌ DuplicateFarmerException thrown — farmer already exists');
       throw DuplicateFarmerException();
     }
 
     final nextId = await _localDataSource.generateNextFarmerId();
+    debugPrint('[Repo][Stage-4c-3] Generated ID: $nextId');
 
     // Set timestamps and generated ID
     final farmerWithTimestamps = FarmerEntity(
@@ -55,7 +60,9 @@ class FarmerRepositoryImpl implements FarmerRepository {
       updatedAt: null,
     );
 
+    debugPrint('[Repo][Stage-4c-4] Calling insertFarmer with id=$nextId...');
     await _localDataSource.insertFarmer(farmerWithTimestamps);
+    debugPrint('[Repo][Stage-4c-4] ✅ insertFarmer returned successfully → Firestore write done');
     return farmerWithTimestamps;
   }
 
@@ -120,5 +127,10 @@ class FarmerRepositoryImpl implements FarmerRepository {
   @override
   Future<List<FarmerEntity>> getFarmersByVillage(String village) async {
     return _localDataSource.getFarmersByVillage(village);
+  }
+
+  @override
+  Future<FarmerEntity?> getFarmerByContact(String normalizedMobile) async {
+    return _localDataSource.getFarmerByContact(normalizedMobile);
   }
 }
