@@ -10,6 +10,10 @@ import '../../../../shared/domain/entities/distribution_entity.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../farmers/presentation/bloc/farmer_bloc.dart';
 import '../../../distribution/presentation/bloc/distribution_bloc.dart';
+import '../bloc/dashboard_analytics_bloc.dart';
+import '../widgets/analytics_section.dart';
+import '../widgets/notification_panel.dart';
+import '../widgets/developer_footer.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -22,9 +26,12 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
-    // Ensure data is loaded
     context.read<FarmerBloc>().add(const FarmerLoadRequested());
     context.read<DistributionBloc>().add(const DistributionLoadRequested());
+    // Kick off default analytics load
+    context.read<DashboardAnalyticsBloc>().add(
+          AnalyticsLoadRequested(period: AnalyticsPeriod.days7),
+        );
   }
 
   @override
@@ -73,20 +80,39 @@ class _DashboardPageState extends State<DashboardPage> {
                         child: ListView(
                           padding: const EdgeInsets.all(16),
                           children: [
-                            _buildGreeting(authState.user?.username ?? 'User'),
+                            // 1. Dashboard Header
+                            _buildGreeting(context, authState),
                             const SizedBox(height: 24),
+
+                            // 2. Existing Summary Cards
                             _buildKPISection(farmers, distributions),
                             const SizedBox(height: 24),
+
+                            // 3. Existing Farmer Classification Card
                             _buildClassificationBreakdown(farmers),
                             const SizedBox(height: 24),
-                            _buildAlertsSection(farmers, distributions),
+
+                            // 4. NEW — Average Seed Distribution Analytics
+                            const AnalyticsSection(),
+                            const SizedBox(height: 24),
+
+                            // 5. Action Needed — two detail banners (Overdue + Reminder)
+                            const NotificationPanel(),
                             const SizedBox(height: 32),
                             const Divider(),
                             const SizedBox(height: 16),
+
+                            // 7. Existing Quick Actions
                             Text('Quick Actions',
-                                style: Theme.of(context).textTheme.titleLarge),
+                                style:
+                                    Theme.of(context).textTheme.titleLarge),
                             const SizedBox(height: 16),
                             _buildQuickActions(context),
+                            const SizedBox(height: 24),
+
+                            // 8. NEW — Developed By Footer
+                            const DeveloperFooter(),
+                            const SizedBox(height: 16),
                           ],
                         ),
                       ),
@@ -102,25 +128,60 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildGreeting(String name) {
+  // ── 1. Dashboard Header ───────────────────────────────────────────────────
+
+  Widget _buildGreeting(BuildContext context, AuthState authState) {
+    final demoClock = context.read<DemoClock>();
+    final hour = demoClock.now().hour;
+    final String greeting;
+    if (hour >= 5 && hour < 12) {
+      greeting = 'Good Morning';
+    } else if (hour >= 12 && hour < 17) {
+      greeting = 'Good Afternoon';
+    } else {
+      greeting = 'Good Evening';
+    }
+
+    final name = authState.user?.username ?? 'User';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Welcome back,',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        Text(name,
-            style: Theme.of(context)
-                .textTheme
-                .headlineMedium
-                ?.copyWith(fontWeight: FontWeight.bold)),
+        Text(
+          'Ornate Agro',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        Text(
+          'Smart Seed Distribution System',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          greeting,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+        ),
+        Text(
+          'Welcome Back, $name',
+          style: Theme.of(context)
+              .textTheme
+              .headlineMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
       ],
     );
   }
 
+  // ── 2. Summary KPI Cards (UNCHANGED) ─────────────────────────────────────
+
   Widget _buildKPISection(
       List<FarmerEntity> farmers, List<DistributionEntity> distributions) {
-    // Computations
     final totalFarmers = farmers.length;
     double totalSeedsDistributed = 0;
     double totalYieldReturned = 0;
@@ -166,12 +227,10 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildClassificationBreakdown(List<FarmerEntity> farmers) {
-    int regular = 0;
-    int sleepy = 0;
-    int blacklist = 0;
-    int reminder = 0;
+  // ── 3. Classification Breakdown (UNCHANGED) ───────────────────────────────
 
+  Widget _buildClassificationBreakdown(List<FarmerEntity> farmers) {
+    int regular = 0, sleepy = 0, blacklist = 0, reminder = 0;
     for (var f in farmers) {
       switch (f.classification) {
         case FarmerClassification.regular:
@@ -217,20 +276,22 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
+  // ── 5 (old). Alerts banner for upcoming due dates (UNCHANGED + overdue threshold updated) ──
+
   Widget _buildAlertsSection(
       List<FarmerEntity> farmers, List<DistributionEntity> distributions) {
     final now = context.read<DemoClock>().now();
 
-    // 1. Distributions overdue
+    // Overdue: 10 calendar days AFTER expected return date
     final overdueDistributions = distributions.where((d) {
       return d.status != DistributionStatus.fulfilled &&
-          d.expectedYieldDueDate.isBefore(now);
+          now.isAfter(
+              d.expectedYieldDueDate.add(const Duration(days: 10)));
     }).toList();
 
-    // 2. Distributions approaching due date (within 7 days)
+    // Approaching: non-fulfilled, due within 7 days (not yet in overdue window)
     final approachingDistributions = distributions.where((d) {
       if (d.status == DistributionStatus.fulfilled) return false;
-      if (d.expectedYieldDueDate.isBefore(now)) return false; // Already overdue
       final daysUntilDue = d.expectedYieldDueDate.difference(now).inDays;
       return daysUntilDue >= 0 && daysUntilDue <= 7;
     }).toList();
@@ -242,38 +303,34 @@ class _DashboardPageState extends State<DashboardPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.orange),
-            const SizedBox(width: 8),
-            Text('Action Needed',
-                style: Theme.of(context).textTheme.titleLarge),
-          ],
-        ),
-        const SizedBox(height: 16),
         if (overdueDistributions.isNotEmpty)
           _AlertBanner(
-            title: '${overdueDistributions.length} Overdue Yield Returns',
+            title:
+                '${overdueDistributions.length} Overdue Yield Returns',
             subtitle:
-                'These distributions have passed their expected return date without full fulfillment.',
+                'These distributions have exceeded the 10-day grace period.',
             icon: Icons.error_outline,
             color: Colors.red,
-            onTap: () => Navigator.pushNamed(context,
-                AppRouter.distribution), // Ideally deep link with filter
+            onTap: () =>
+                Navigator.pushNamed(context, AppRouter.yieldTracking),
           ),
         if (approachingDistributions.isNotEmpty) ...[
           if (overdueDistributions.isNotEmpty) const SizedBox(height: 12),
           _AlertBanner(
-            title: '${approachingDistributions.length} Yields Due Soon',
+            title:
+                '${approachingDistributions.length} Yields Due Soon',
             subtitle: 'Harvest period ending within the next 7 days.',
             icon: Icons.schedule,
             color: Colors.orange,
-            onTap: () => Navigator.pushNamed(context, AppRouter.distribution),
+            onTap: () =>
+                Navigator.pushNamed(context, AppRouter.yieldTracking),
           ),
         ],
       ],
     );
   }
+
+  // ── Quick Actions (UNCHANGED) ─────────────────────────────────────────────
 
   Widget _buildQuickActions(BuildContext context) {
     return GridView.count(
@@ -286,39 +343,45 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         _QuickActionButton(
           title: 'Farmers',
-          icon: Icons.people_alt,
+          icon: Icons.person_add_alt_1,
           onTap: () =>
               Navigator.pushNamed(context, AppRouter.farmersByCategory),
         ),
         _QuickActionButton(
-          title: 'Distributions',
+          title: 'New Distribution',
           icon: Icons.local_shipping,
-          onTap: () => Navigator.pushNamed(context, AppRouter.distribution),
+          onTap: () =>
+              Navigator.pushNamed(context, AppRouter.distributionNew),
         ),
         _QuickActionButton(
-          title: 'Yield Returns',
+          title: 'Yield Return',
           icon: Icons.assignment_returned,
-          onTap: () => Navigator.pushNamed(context, AppRouter.yieldTracking),
+          onTap: () =>
+              Navigator.pushNamed(context, AppRouter.yieldTracking),
         ),
         _QuickActionButton(
-          title: 'Contact Logs',
+          title: 'Contact Farmer',
           icon: Icons.contact_phone,
-          onTap: () => Navigator.pushNamed(context, AppRouter.contactLog),
+          onTap: () =>
+              Navigator.pushNamed(context, AppRouter.contactLog),
         ),
         _QuickActionButton(
-          title: 'Reports',
+          title: 'Generate Report',
           icon: Icons.analytics,
           onTap: () => Navigator.pushNamed(context, AppRouter.reports),
         ),
         _QuickActionButton(
           title: 'Crop Config',
           icon: Icons.settings,
-          onTap: () => Navigator.pushNamed(context, AppRouter.cropConfig),
+          onTap: () =>
+              Navigator.pushNamed(context, AppRouter.cropConfig),
         ),
       ],
     );
   }
 }
+
+// ── Private stateless widget classes (UNCHANGED from original) ────────────
 
 class _KPICard extends StatelessWidget {
   const _KPICard({
@@ -455,13 +518,16 @@ class _AlertBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: color,
-                            fontWeight: FontWeight.bold,
-                          )),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
                   const SizedBox(height: 4),
-                  Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                  Text(subtitle,
+                      style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
             ),
@@ -491,20 +557,23 @@ class _QuickActionButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       child: Container(
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          color:
+              Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
           children: [
-            Icon(icon, color: Theme.of(context).colorScheme.primary),
+            Icon(icon,
+                color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                style:
+                    Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
               ),
             ),
           ],

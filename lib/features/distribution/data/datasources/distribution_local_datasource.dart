@@ -133,4 +133,31 @@ class DistributionLocalDataSource {
       return true;
     }).toList();
   }
+
+  /// Fetches distributions within [start, end] using a single Firestore
+  /// date-range query — avoids downloading the full collection.
+  /// Optionally filters by [seedType] in-memory after the fetch.
+  Future<List<DistributionEntity>> getDistributionsForDateRange({
+    required DateTime start,
+    required DateTime end,
+    String? seedType,
+  }) async {
+    final snapshot = await _firestore
+        .collection(_collectionName)
+        .where('distribution_date',
+            isGreaterThanOrEqualTo: start.millisecondsSinceEpoch)
+        .where('distribution_date',
+            isLessThanOrEqualTo: end.millisecondsSinceEpoch)
+        .get();
+
+    List<DistributionEntity> list =
+        snapshot.docs.map((doc) => _mapToEntity(doc.data())).toList();
+
+    if (seedType != null && seedType.isNotEmpty) {
+      list = list.where((d) => d.seedType == seedType).toList();
+    }
+
+    list.sort((a, b) => a.distributionDate.compareTo(b.distributionDate));
+    return list;
+  }
 }

@@ -47,6 +47,13 @@ abstract class DistributionRepository {
     String? farmerId,
     DistributionStatus? status,
   });
+
+  /// Optimised single-query fetch within a date range.
+  Future<List<DistributionEntity>> getDistributionsForDateRange({
+    required DateTime start,
+    required DateTime end,
+    String? seedType,
+  });
 }
 
 /// Distribution-specific exceptions.

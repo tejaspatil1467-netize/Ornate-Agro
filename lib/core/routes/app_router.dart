@@ -45,7 +45,11 @@ abstract final class AppRouter {
       case distributionNew:
         return MaterialPageRoute(builder: (_) => const DistributionFormPage());
       case yieldTracking:
-        return MaterialPageRoute(builder: (_) => const YieldTrackingPage());
+        final tabIndex = settings.arguments is int
+            ? settings.arguments as int
+            : 0;
+        return MaterialPageRoute(
+            builder: (_) => YieldTrackingPage(initialTabIndex: tabIndex));
       case contactLog:
         final farmerId = settings.arguments as String?;
         return MaterialPageRoute(

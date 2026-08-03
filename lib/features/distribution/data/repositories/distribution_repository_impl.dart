@@ -147,4 +147,17 @@ class DistributionRepositoryImpl implements DistributionRepository {
       status: status,
     );
   }
+
+  @override
+  Future<List<DistributionEntity>> getDistributionsForDateRange({
+    required DateTime start,
+    required DateTime end,
+    String? seedType,
+  }) {
+    return _localDataSource.getDistributionsForDateRange(
+      start: start,
+      end: end,
+      seedType: seedType,
+    );
+  }
 }

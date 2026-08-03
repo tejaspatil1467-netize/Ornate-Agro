@@ -24,6 +24,7 @@ import 'package:ornate_agro/features/contact_log/presentation/bloc/contact_log_b
 import 'package:ornate_agro/features/contact_log/data/datasources/contact_log_local_datasource.dart';
 import 'package:ornate_agro/features/contact_log/data/repositories/contact_log_repository_impl.dart';
 import 'package:ornate_agro/core/services/classification_service.dart';
+import 'package:ornate_agro/features/dashboard/presentation/bloc/dashboard_analytics_bloc.dart';
 import 'package:provider/provider.dart';
 
 class OrnateAgroApp extends StatefulWidget {
@@ -137,6 +138,9 @@ class _OrnateAgroAppState extends State<OrnateAgroApp> {
           BlocProvider<DistributionBloc>.value(value: _distributionBloc),
           BlocProvider<CropTypeBloc>.value(value: cropTypeBloc),
           BlocProvider<ContactLogBloc>.value(value: contactLogBloc),
+          BlocProvider<DashboardAnalyticsBloc>(
+            create: (_) => DashboardAnalyticsBloc(distributionRepository),
+          ),
         ],
         child: SessionManagerWidget(
           child: MaterialApp(

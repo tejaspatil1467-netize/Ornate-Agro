@@ -44,11 +44,15 @@ class ClassificationService {
 
     final now = demoClock?.now() ?? DateTime.now();
 
-    // Auto-update distribution statuses based on time
+    // Auto-update distribution statuses based on time.
+    // A distribution is only marked overdue after a 10-day grace period
+    // beyond the expected yield due date.
     for (final d in distributions) {
+      final overdueThreshold =
+          d.expectedYieldDueDate.add(const Duration(days: 10));
       if (d.status != DistributionStatus.fulfilled &&
-          now.isAfter(d.expectedYieldDueDate)) {
-        // Past due date — mark as overdue if not already
+          now.isAfter(overdueThreshold)) {
+        // 10 days past due date — mark as overdue if not already
         if (d.status != DistributionStatus.overdue &&
             d.status != DistributionStatus.partiallyFulfilled) {
           final updated = d.copyWith(

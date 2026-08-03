@@ -8,12 +8,14 @@ import 'package:provider/provider.dart';
 import 'dart:io';
 import 'package:uuid/uuid.dart';
 import '../../../../shared/domain/entities/farmer_entity.dart';
+import '../../../../shared/domain/entities/distribution_entity.dart';
 import '../../../../shared/domain/entities/contact_log_entity.dart';
 import '../../../../core/services/classification_service.dart';
 import '../../../../core/services/demo_clock.dart';
 import '../../../../core/routes/app_router.dart';
 import '../bloc/farmer_bloc.dart';
 import '../../../contact_log/presentation/bloc/contact_log_bloc.dart';
+import '../../../distribution/presentation/bloc/distribution_bloc.dart';
 
 /// Enhanced interface showing farmers sorted by classification categories with sorting, filtering, bulk actions, and export
 class FarmersByCategoryPage extends StatefulWidget {
@@ -624,6 +626,417 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
     );
   }
 
+  /// Shows a bottom sheet with the farmer's active distributions.
+  /// Uses BlocConsumer inside the sheet so it reacts to every yield return
+  /// update — no page reload required. Auto-closes when all distributions
+  /// are fully returned.
+  void _showFarmerDetailsSheet(BuildContext context, FarmerEntity farmer) {
+    // Pure helpers — no captured mutable state.
+    String computeStage(DateTime dueDate) {
+      final now = DateTime.now();
+      final gracePeriodEnd = dueDate.add(const Duration(days: 10));
+      if (now.isAfter(gracePeriodEnd) || now.isAtSameMomentAs(gracePeriodEnd)) {
+        return 'Action Needed';
+      } else if (now.isAfter(dueDate) || now.isAtSameMomentAs(dueDate)) {
+        return 'Reminder';
+      } else {
+        return 'Pending';
+      }
+    }
+
+    Color stageColor(String stage) {
+      switch (stage) {
+        case 'Action Needed':
+          return Colors.red;
+        case 'Reminder':
+          return Colors.orange;
+        default:
+          return Colors.blue;
+      }
+    }
+
+    String fmtDate(DateTime dt) =>
+        '${dt.day.toString().padLeft(2, '0')} '
+        '${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][dt.month - 1]} '
+        '${dt.year}';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) {
+        return BlocConsumer<DistributionBloc, DistributionState>(
+          // Rebuild whenever distributions change.
+          listener: (listenerCtx, state) {
+            // Auto-close when this farmer has no more active distributions.
+            final hasActive = (state.distributions ?? []).any(
+                (d) => d.farmerId == farmer.id && d.outstandingQuantity > 0);
+            if (!hasActive) {
+              Navigator.pop(sheetCtx);
+            }
+          },
+          builder: (builderCtx, dState) {
+            // Recompute active distributions from current state on every rebuild.
+            final activeDistributions = (dState.distributions ?? [])
+                .where(
+                    (d) => d.farmerId == farmer.id && d.outstandingQuantity > 0)
+                .toList()
+              ..sort((a, b) =>
+                  a.expectedYieldDueDate.compareTo(b.expectedYieldDueDate));
+
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.6,
+              maxChildSize: 0.92,
+              minChildSize: 0.4,
+              builder: (_, scrollController) {
+                return Column(
+                  children: [
+                    // Drag handle
+                    Container(
+                      margin: const EdgeInsets.only(top: 12, bottom: 8),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade400,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    // Farmer header
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 8),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor:
+                                Colors.green.withValues(alpha: 0.1),
+                            child: const Icon(Icons.person,
+                                color: Colors.green, size: 28),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  farmer.fullName,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleLarge
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.phone,
+                                        size: 13, color: Colors.grey),
+                                    const SizedBox(width: 4),
+                                    Text(farmer.contactNumber,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                    const SizedBox(width: 12),
+                                    const Icon(Icons.location_on,
+                                        size: 13, color: Colors.grey),
+                                    const SizedBox(width: 4),
+                                    Text(farmer.village,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.green.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              farmer.classification.name.toUpperCase(),
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.green,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(),
+                    // Section title
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 20, vertical: 8),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.agriculture, size: 18),
+                          const SizedBox(width: 8),
+                          Text('Active Distributions',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600)),
+                          const Spacer(),
+                          Text('${activeDistributions.length} record(s)',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: Colors.grey.shade600)),
+                        ],
+                      ),
+                    ),
+                    // Distributions list — rebuilds reactively
+                    Expanded(
+                      child: activeDistributions.isEmpty
+                          ? Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.check_circle_outline,
+                                      size: 48, color: Colors.grey.shade400),
+                                  const SizedBox(height: 12),
+                                  Text('No active distributions',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                              color: Colors.grey.shade500)),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              controller: scrollController,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              itemCount: activeDistributions.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (_, i) {
+                                final d = activeDistributions[i];
+                                final stage =
+                                    computeStage(d.expectedYieldDueDate);
+                                final sColor = stageColor(stage);
+                                return Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: sColor.withValues(alpha: 0.05),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border(
+                                      left:
+                                          BorderSide(color: sColor, width: 4),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Crop name + stage chip
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              d.seedType,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleSmall
+                                                  ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.bold),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: sColor.withValues(
+                                                  alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(stage,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: sColor,
+                                                )),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      // Qty stats
+                                      Row(
+                                        children: [
+                                          _DistStat(
+                                              label: 'Distributed',
+                                              value:
+                                                  '${d.quantityDistributed} qty'),
+                                          const SizedBox(width: 16),
+                                          _DistStat(
+                                              label: 'Returned',
+                                              value:
+                                                  '${d.quantityReturned} qty'),
+                                          const SizedBox(width: 16),
+                                          _DistStat(
+                                            label: 'Outstanding',
+                                            value:
+                                                '${d.outstandingQuantity.toStringAsFixed(1)} qty',
+                                            valueColor: sColor,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      // Dates
+                                      Row(
+                                        children: [
+                                          const Icon(Icons.calendar_today,
+                                              size: 13, color: Colors.grey),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Distributed: ${fmtDate(d.distributionDate)}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                    color:
+                                                        Colors.grey.shade600),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        children: [
+                                          Icon(Icons.event,
+                                              size: 13, color: sColor),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Expected Return: ${fmtDate(d.expectedYieldDueDate)}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall
+                                                ?.copyWith(
+                                                  color: sColor,
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      // Record Return button
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton.icon(
+                                          onPressed: () =>
+                                              _showInlineYieldReturnDialog(
+                                                  context, d),
+                                          icon: const Icon(
+                                              Icons.assignment_turned_in,
+                                              size: 16),
+                                          label: const Text('Record Return'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// Quantity input dialog shown when tapping "Record Return" inside the
+  /// Farmer Details bottom sheet. Dispatches DistributionYieldReturnRequested
+  /// to the existing DistributionBloc — BlocConsumer in the sheet reacts
+  /// automatically and removes the fulfilled distribution.
+  void _showInlineYieldReturnDialog(
+      BuildContext context, DistributionEntity distribution) {
+    final qtyController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('Record Return — ${distribution.seedType}'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Outstanding: ${distribution.outstandingQuantity.toStringAsFixed(1)} qty',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Colors.grey.shade700,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: qtyController,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: 'Quantity Returned',
+                  prefixIcon: const Icon(Icons.scale),
+                  border: const OutlineInputBorder(),
+                  helperText:
+                      'Max: ${distribution.outstandingQuantity.toStringAsFixed(1)} qty',
+                ),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) return 'Required';
+                  final val = double.tryParse(v);
+                  if (val == null || val <= 0) return 'Must be positive';
+                  if (val > distribution.outstandingQuantity) {
+                    return 'Cannot exceed ${distribution.outstandingQuantity.toStringAsFixed(1)}';
+                  }
+                  return null;
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (!formKey.currentState!.validate()) return;
+              final val = double.parse(qtyController.text.trim());
+              // Close dialog first, then dispatch so BlocConsumer reacts.
+              Navigator.pop(dialogCtx);
+              context.read<DistributionBloc>().add(
+                    DistributionYieldReturnRequested(
+                      id: distribution.id,
+                      quantityReturned: val,
+                      staffId: 'STAFF_001',
+                    ),
+                  );
+            },
+            child: const Text('Save Return'),
+          ),
+        ],
+      ),
+    );
+  }
+
+
   Future<void> _selectDateRange() async {
     final picked = await showDateRangePicker(
       context: context,
@@ -796,6 +1209,7 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
                                 FarmerClassification.regular,
                                 farmersByCategory),
                             onDeselectAll: _deselectAll,
+                            onFarmerTap: (f) => _showFarmerDetailsSheet(context, f),
                           ),
                           _CategoryView(
                             category: FarmerClassification.sleepy,
@@ -808,6 +1222,7 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
                             onSelectAll: () => _selectAll(
                                 FarmerClassification.sleepy, farmersByCategory),
                             onDeselectAll: _deselectAll,
+                            onFarmerTap: (f) => _showFarmerDetailsSheet(context, f),
                           ),
                           _CategoryView(
                             category: FarmerClassification.blacklist,
@@ -822,6 +1237,7 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
                                 FarmerClassification.blacklist,
                                 farmersByCategory),
                             onDeselectAll: _deselectAll,
+                            onFarmerTap: (f) => _showFarmerDetailsSheet(context, f),
                           ),
                           _CategoryView(
                             category: FarmerClassification.reminder,
@@ -836,6 +1252,7 @@ class _FarmersByCategoryPageState extends State<FarmersByCategoryPage>
                                 FarmerClassification.reminder,
                                 farmersByCategory),
                             onDeselectAll: _deselectAll,
+                            onFarmerTap: (f) => _showFarmerDetailsSheet(context, f),
                           ),
                         ],
                       ),
@@ -1044,6 +1461,7 @@ class _CategoryView extends StatelessWidget {
     required this.onToggleSelection,
     required this.onSelectAll,
     required this.onDeselectAll,
+    required this.onFarmerTap,
   });
 
   final FarmerClassification category;
@@ -1054,6 +1472,7 @@ class _CategoryView extends StatelessWidget {
   final ValueChanged<String> onToggleSelection;
   final VoidCallback onSelectAll;
   final VoidCallback onDeselectAll;
+  final ValueChanged<FarmerEntity> onFarmerTap;
 
   String _getCategoryDescription() {
     switch (category) {
@@ -1207,11 +1626,8 @@ class _CategoryView extends StatelessWidget {
                   if (isSelectionMode) {
                     onToggleSelection(farmers[index].id);
                   } else {
-                    // TODO: Navigate to farmer details
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text('View ${farmers[index].fullName}')),
-                    );
+                    // Navigate: pass context upward via a callback
+                    onFarmerTap(farmers[index]);
                   }
                 },
                 onLongPress: () {
@@ -1511,6 +1927,42 @@ class _InfoChip extends StatelessWidget {
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Colors.grey.shade700,
               ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Small stat label+value pair used in the farmer details bottom sheet.
+class _DistStat extends StatelessWidget {
+  const _DistStat({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 11, color: Colors.grey),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.bold,
+            color: valueColor,
+          ),
         ),
       ],
     );

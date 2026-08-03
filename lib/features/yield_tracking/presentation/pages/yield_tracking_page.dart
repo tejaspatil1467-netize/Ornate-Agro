@@ -6,8 +6,14 @@ import '../../../../shared/domain/entities/farmer_entity.dart';
 import '../../../distribution/presentation/bloc/distribution_bloc.dart';
 import '../../../farmers/presentation/bloc/farmer_bloc.dart';
 
+/// Tab indices for the Yield Return Tracking screen.
+/// Pass [initialTabIndex] as a route argument to pre-select a tab from outside
+/// (e.g. dashboard notification cards).
 class YieldTrackingPage extends StatefulWidget {
-  const YieldTrackingPage({super.key});
+  const YieldTrackingPage({super.key, this.initialTabIndex = 0});
+
+  /// 0 = Action Needed, 1 = Reminder, 2 = Pending, 3 = Fulfilled
+  final int initialTabIndex;
 
   @override
   State<YieldTrackingPage> createState() => _YieldTrackingPageState();
@@ -21,7 +27,11 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(
+      length: 4,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 3),
+    );
     context.read<DistributionBloc>().add(const DistributionLoadRequested());
     context.read<FarmerBloc>().add(const FarmerLoadRequested());
   }
@@ -47,10 +57,13 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
         title: const Text('Yield Return Tracking'),
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           tabs: const [
             Tab(text: 'Action Needed', icon: Icon(Icons.warning_amber)),
-            Tab(text: 'Pending', icon: Icon(Icons.hourglass_empty)),
-            Tab(text: 'Fulfilled', icon: Icon(Icons.check_circle_outline)),
+            Tab(text: 'Reminder',      icon: Icon(Icons.schedule)),
+            Tab(text: 'Pending',       icon: Icon(Icons.hourglass_empty)),
+            Tab(text: 'Fulfilled',     icon: Icon(Icons.check_circle_outline)),
           ],
         ),
       ),
@@ -79,34 +92,56 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
 
               final distributions = dState.distributions ?? [];
               final farmers = fState.farmers ?? [];
+              final now = DateTime.now();
 
-              final actionNeeded = distributions
-                  .where((d) =>
-                      d.status == DistributionStatus.overdue ||
-                      d.status == DistributionStatus.due)
-                  .toList();
+              // Action Needed: outstandingQty > 0 AND now >= dueDate + 10 days
+              final actionNeeded = distributions.where((d) {
+                if (d.outstandingQuantity <= 0) return false;
+                final gracePeriodEnd =
+                    d.expectedYieldDueDate.add(const Duration(days: 10));
+                return now.isAfter(gracePeriodEnd) ||
+                    now.isAtSameMomentAs(gracePeriodEnd);
+              }).toList();
 
-              final pending = distributions
-                  .where((d) =>
-                      d.status == DistributionStatus.pending ||
-                      d.status == DistributionStatus.partiallyFulfilled)
-                  .toList();
+              // Reminder: outstandingQty > 0 AND dueDate <= now < dueDate + 10 days
+              final reminder = distributions.where((d) {
+                if (d.outstandingQuantity <= 0) return false;
+                final dueDate = d.expectedYieldDueDate;
+                final gracePeriodEnd = dueDate.add(const Duration(days: 10));
+                final isAfterOrOnDue =
+                    now.isAfter(dueDate) || now.isAtSameMomentAs(dueDate);
+                final isBeforeGraceEnd = now.isBefore(gracePeriodEnd);
+                return isAfterOrOnDue && isBeforeGraceEnd;
+              }).toList();
 
+              // Pending: outstandingQty > 0 AND now < dueDate
+              final pending = distributions.where((d) {
+                if (d.outstandingQuantity <= 0) return false;
+                return now.isBefore(d.expectedYieldDueDate);
+              }).toList();
+
+              // Fulfilled: fully returned (outstandingQty == 0)
               final fulfilled = distributions
-                  .where((d) => d.status == DistributionStatus.fulfilled)
+                  .where((d) => d.outstandingQuantity <= 0)
                   .toList();
 
               return Column(
                 children: [
-                  _buildSummaryCards(actionNeeded, pending),
+                  _buildSummaryCards(actionNeeded, reminder, pending),
                   Expanded(
                     child: TabBarView(
                       controller: _tabController,
                       children: [
                         _buildList(actionNeeded, farmers,
+                            showRecordButton: true,
+                            emptyText: 'No Overdue Yield Returns'),
+                        _buildList(reminder, farmers,
+                            showRecordButton: true,
+                            emptyText: 'No Reminder Yield Returns'),
+                        _buildList(pending, farmers,
                             showRecordButton: true),
-                        _buildList(pending, farmers, showRecordButton: true),
-                        _buildList(fulfilled, farmers, showRecordButton: false),
+                        _buildList(fulfilled, farmers,
+                            showRecordButton: false),
                       ],
                     ),
                   ),
@@ -120,7 +155,10 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
   }
 
   Widget _buildSummaryCards(
-      List<DistributionEntity> actionNeeded, List<DistributionEntity> pending) {
+    List<DistributionEntity> actionNeeded,
+    List<DistributionEntity> reminder,
+    List<DistributionEntity> pending,
+  ) {
     double actionOutstanding = 0;
     for (var d in actionNeeded) {
       actionOutstanding += d.outstandingQuantity;
@@ -141,20 +179,27 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
         children: [
           Expanded(
             child: _SummaryCard(
-              title: 'Total Overdue',
-              value: actionNeeded
-                  .where((d) => d.status == DistributionStatus.overdue)
-                  .length
-                  .toString(),
+              title: 'Overdue',
+              value: actionNeeded.length.toString(),
               subtitle: '${actionOutstanding.toStringAsFixed(1)} qty owed',
               color: Colors.red,
               icon: Icons.assignment_late,
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: _SummaryCard(
-              title: 'Total Pending',
+              title: 'Reminders',
+              value: reminder.length.toString(),
+              subtitle: 'In 10-day grace period',
+              color: Colors.orange,
+              icon: Icons.schedule,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _SummaryCard(
+              title: 'Pending',
               value: pending.length.toString(),
               subtitle: '${pendingOutstanding.toStringAsFixed(1)} qty owed',
               color: Colors.blue,
@@ -167,12 +212,15 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
   }
 
   Widget _buildList(
-      List<DistributionEntity> distributions, List<FarmerEntity> farmers,
-      {required bool showRecordButton}) {
+    List<DistributionEntity> distributions,
+    List<FarmerEntity> farmers, {
+    required bool showRecordButton,
+    String emptyText = 'No records found.',
+  }) {
     if (distributions.isEmpty) {
       return Center(
         child: Text(
-          'No records found.',
+          emptyText,
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: Theme.of(context).colorScheme.outline,
               ),
@@ -448,14 +496,14 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
               final distBloc = context.read<DistributionBloc>();
               final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(ctx);
-              
+
               distBloc.add(
                 DistributionForceFullfillRequested(
                   id: distribution.id,
                   authorityId: 'AUTHORITY_001',
                 ),
               );
-              
+
               messenger.showSnackBar(
                 SnackBar(
                     content: Text(
@@ -503,14 +551,14 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
             onPressed: () {
               final farmerBloc = context.read<FarmerBloc>();
               final messenger = ScaffoldMessenger.of(context);
-              
-              // Get farmers from the farmer bloc state before popping
+
               final farmerState = farmerBloc.state;
               final farmers = farmerState.farmers ?? [];
-              final farmer = farmers.where((f) => f.id == distribution.farmerId);
-              
+              final farmer =
+                  farmers.where((f) => f.id == distribution.farmerId);
+
               Navigator.pop(ctx);
-              
+
               if (farmer.isNotEmpty) {
                 farmerBloc.add(
                   FarmerUpdateRequested(
@@ -558,35 +606,39 @@ class _SummaryCard extends StatelessWidget {
         side: BorderSide(color: color.withValues(alpha: 0.2)),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(icon, size: 20, color: color),
-                const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleSmall
-                      ?.copyWith(color: color),
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelMedium
+                        ?.copyWith(color: color),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(value,
                 style: Theme.of(context)
                     .textTheme
-                    .headlineMedium
+                    .headlineSmall
                     ?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             Text(subtitle,
                 style: Theme.of(context)
                     .textTheme
                     .bodySmall
-                    ?.copyWith(color: Colors.grey.shade700)),
+                    ?.copyWith(color: Colors.grey.shade700),
+                overflow: TextOverflow.ellipsis),
           ],
         ),
       ),

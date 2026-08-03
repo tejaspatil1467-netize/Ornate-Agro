@@ -34,7 +34,8 @@ dependencies:
   file_picker: ^8.0.0
   # Excel parsing
   excel: ^4.0.3
-  # CSV parsing (already have csv package)
+  # Charts for analytics dashboard
+  fl_chart: ^0.69.0
 
 dev_dependencies:
   flutter_test:
