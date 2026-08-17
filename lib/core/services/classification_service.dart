@@ -1,5 +1,4 @@
 import '../../shared/domain/entities/farmer_entity.dart';
-import '../../shared/domain/entities/distribution_entity.dart';
 import '../../features/distribution/data/datasources/distribution_local_datasource.dart';
 import '../../features/farmers/data/datasources/farmer_local_datasource.dart';
 import '../constants/app_constants.dart';
@@ -7,14 +6,17 @@ import 'demo_clock.dart';
 
 /// Req 5: Automatic farmer classification engine.
 ///
-/// Evaluates a farmer's distributions and contact history to compute
-/// the correct [FarmerClassification].
+/// Evaluates a farmer's distributions to compute the correct
+/// [FarmerClassification] using dynamic date math and outstanding quantity.
 ///
-/// Classification rules (all based on plots whose growing period has elapsed):
-/// - **Regular**: all yield returned
-/// - **Sleepy**: all yield returned, but no contact for 20-30 days after plots done
-/// - **Reminder**: yield NOT returned, but farmer is in contact
-/// - **Blacklist**: yield NOT returned AND no contact for 20-30 days (authority override only)
+/// Classification rules:
+/// - **Regular**: no overdue outstanding distributions
+/// - **Sleepy**: all yield returned but no contact within escalation window
+/// - **Reminder**: yield NOT returned, but within 0–13 days after due date
+/// - **Blacklist**: yield NOT returned AND >= 20 days after due date
+///
+/// NOTE: This service does NOT mutate Firestore distribution status fields.
+/// Category is computed on-the-fly from dates and outstandingQuantity.
 class ClassificationService {
   ClassificationService({
     required this.distributionDataSource,
@@ -44,33 +46,10 @@ class ClassificationService {
 
     final now = demoClock?.now() ?? DateTime.now();
 
-    // Auto-update distribution statuses based on time.
-    // A distribution is only marked overdue after a 10-day grace period
-    // beyond the expected yield due date.
-    for (final d in distributions) {
-      final overdueThreshold =
-          d.expectedYieldDueDate.add(const Duration(days: 10));
-      if (d.status != DistributionStatus.fulfilled &&
-          now.isAfter(overdueThreshold)) {
-        // 10 days past due date — mark as overdue if not already
-        if (d.status != DistributionStatus.overdue &&
-            d.status != DistributionStatus.partiallyFulfilled) {
-          final updated = d.copyWith(
-            status: DistributionStatus.overdue,
-            updatedAt: DateTime.now(),
-          );
-          await distributionDataSource.updateDistribution(updated);
-        }
-      }
-    }
-
-    // Re-fetch after potential updates
-    final refreshed =
-        await distributionDataSource.getDistributionsByFarmer(farmer.id);
-
     // Check if ALL distributions' growing periods have elapsed
-    final allPlotsComplete = refreshed.every(
-      (d) => now.isAfter(d.expectedYieldDueDate),
+    final allPlotsComplete = distributions.every(
+      (d) => now.isAfter(d.expectedYieldDueDate) ||
+          now.isAtSameMomentAs(d.expectedYieldDueDate),
     );
 
     if (!allPlotsComplete) {
@@ -78,39 +57,34 @@ class ClassificationService {
       return FarmerClassification.regular;
     }
 
-    // Check yield return status
-    final allYieldReturned = refreshed.every(
-      (d) => d.status == DistributionStatus.fulfilled,
+    // Check yield return status purely via outstandingQuantity
+    final allYieldReturned = distributions.every(
+      (d) => d.outstandingQuantity <= 0,
     );
 
-    // Check contact status
-    final bool isInContact = _isInContact(farmer, now);
-
     if (allYieldReturned) {
-      // Yield fully returned
-      if (isInContact) {
-        return FarmerClassification.regular;
-      } else {
-        return FarmerClassification.sleepy;
-      }
-    } else {
-      // Yield NOT fully returned — start as Reminder
-      if (!isInContact) {
-        // Check how long since the earliest plot completed (due date passed)
-        final earliestDueDate = refreshed
-            .where((d) => d.status != DistributionStatus.fulfilled)
-            .map((d) => d.expectedYieldDueDate)
-            .reduce((a, b) => a.isBefore(b) ? a : b);
-
-        final daysSinceDue = now.difference(earliestDueDate).inDays;
-
-        // If 5+ days past due with no contact → auto-escalate to Blacklist
-        if (daysSinceDue >= AppConstants.reminderEscalationDays) {
-          return FarmerClassification.blacklist;
-        }
-      }
-      return FarmerClassification.reminder;
+      // Yield fully returned — check contact recency
+      final bool isInContact = _isInContact(farmer, now);
+      return isInContact
+          ? FarmerClassification.regular
+          : FarmerClassification.sleepy;
     }
+
+    // Yield NOT fully returned — find earliest unfulfilled due date.
+    final earliestDueDate = distributions
+        .where((d) => d.outstandingQuantity > 0)
+        .map((d) => d.expectedYieldDueDate)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+
+    final daysSinceDue = now.difference(earliestDueDate).inDays;
+
+    // Auto-blacklist: >= 20 days past due with outstanding quantity.
+    if (daysSinceDue >= AppConstants.blacklistThresholdDays) {
+      return FarmerClassification.blacklist;
+    }
+
+    // Reminder: 0–19 days past due date with outstanding quantity.
+    return FarmerClassification.reminder;
   }
 
   /// Check if farmer has had contact within the escalation window.

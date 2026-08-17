@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../../../../shared/domain/entities/distribution_entity.dart';
 
 /// Firestore data source for distributions.
@@ -9,35 +10,72 @@ class DistributionLocalDataSource {
 
   static const String _collectionName = 'distributions';
 
-  /// Convert a DB map row to [DistributionEntity].
+  // ── Date parsing helper ─────────────────────────────────────────────────
+  //
+  // Firestore returns date fields as:
+  //   • Timestamp  — when written via Timestamp.fromMillisecondsSinceEpoch
+  //   • int        — when written as millisecondsSinceEpoch directly
+  //   • String     — edge case from older manual imports
+  //   • null       — missing field
+  //
+  // The previous `as int` cast threw TypeError for Timestamp values,
+  // silently causing getAllDistributions() to throw and the BLoC to emit
+  // failure with distributions=null — making every count show 0.
+  DateTime? _toDateTime(dynamic value, {bool required = false}) {
+    if (value == null) {
+      return required ? DateTime(1970) : null;
+    }
+    if (value is Timestamp) {
+      return value.toDate();
+    }
+    if (value is int) {
+      return DateTime.fromMillisecondsSinceEpoch(value);
+    }
+    if (value is String) {
+      final parsed = DateTime.tryParse(value);
+      if (parsed != null) return parsed;
+      final ms = int.tryParse(value);
+      if (ms != null) return DateTime.fromMillisecondsSinceEpoch(ms);
+    }
+    debugPrint('[DistDS] _toDateTime: unrecognised type ${value.runtimeType} value=$value');
+    return required ? DateTime(1970) : null;
+  }
+
+  /// Convert a Firestore document map to [DistributionEntity].
   DistributionEntity _mapToEntity(Map<String, dynamic> map) {
+    final distDate   = _toDateTime(map['distribution_date'],       required: true)!;
+    final dueDate    = _toDateTime(map['expected_yield_due_date'], required: true)!;
+    final returnDate = _toDateTime(map['actual_return_date']);
+    final createdAt  = _toDateTime(map['created_at']) ?? DateTime.now();
+    final updatedAt  = _toDateTime(map['updated_at']);
+
+    // ── DEBUG LOG (Step 1): trace each distribution as it is mapped ─────────
+    debugPrint(
+      '[DistDS] Mapping distribution id=${map["id"]} '
+      'farmer=${map["farmer_id"]} '
+      'expectedReturn=${dueDate.toLocal().toString().substring(0, 10)} '
+      'outstanding=${((map["quantity_distributed"] as num?)?.toDouble() ?? 0) - ((map["quantity_returned"] as num?)?.toDouble() ?? 0)} '
+      'raw_due=${map["expected_yield_due_date"]?.runtimeType}',
+    );
+
     return DistributionEntity(
       id: map['id'] as String,
       farmerId: map['farmer_id'] as String,
       seedType: map['seed_type'] as String,
       quantityDistributed: (map['quantity_distributed'] as num).toDouble(),
-      distributionDate:
-          DateTime.fromMillisecondsSinceEpoch(map['distribution_date'] as int),
-      expectedYieldDueDate: DateTime.fromMillisecondsSinceEpoch(
-          map['expected_yield_due_date'] as int),
+      distributionDate: distDate,
+      expectedYieldDueDate: dueDate,
       recordedByStaffId: map['recorded_by_staff_id'] as String,
       status: DistributionStatus.values.firstWhere(
-        (s) => s.name == map['status'] as String,
+        (s) => s.name == (map['status'] as String? ?? 'pending'),
         orElse: () => DistributionStatus.pending,
       ),
       quantityReturned: (map['quantity_returned'] as num?)?.toDouble() ?? 0,
-      actualReturnDate: map['actual_return_date'] != null
-          ? DateTime.fromMillisecondsSinceEpoch(
-              map['actual_return_date'] as int)
-          : null,
+      actualReturnDate: returnDate,
       amendmentReason: map['amendment_reason'] as String?,
       amendedByAuthorityId: map['amended_by_authority_id'] as String?,
-      createdAt: map['created_at'] != null 
-          ? DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int)
-          : DateTime.now(),
-      updatedAt: map['updated_at'] != null
-          ? DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int)
-          : null,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 

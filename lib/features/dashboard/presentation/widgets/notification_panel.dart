@@ -1,76 +1,91 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:provider/provider.dart';
 import '../../../../core/routes/app_router.dart';
-import '../../../../shared/domain/entities/distribution_entity.dart';
+import '../../../../core/services/demo_clock.dart';
+import '../../../../core/utils/distribution_stage_helper.dart';
 import '../../../distribution/presentation/bloc/distribution_bloc.dart';
+import '../../../farmers/presentation/bloc/farmer_bloc.dart';
 
 /// Dashboard Notification Center — Action Needed panel.
 /// Two detailed notification banners that navigate directly to the
 /// Yield Return Tracking module with the correct tab pre-selected.
 /// Reuses already-loaded DistributionBloc state — zero extra Firestore reads.
+///
+/// Stage calculation uses the shared [calcStage] helper — the same logic
+/// used by the Yield Return Tracking page. No duplication.
 class NotificationPanel extends StatelessWidget {
   const NotificationPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<DistributionBloc, DistributionState>(
-      builder: (context, state) {
-        final distributions = state.distributions ?? [];
-        final now = DateTime.now();
+      builder: (context, distState) {
+        return BlocBuilder<FarmerBloc, FarmerState>(
+          builder: (context, farmerState) {
+            final distributions = distState.distributions ?? [];
+            final farmers = farmerState.farmers ?? [];
+            final now = context.read<DemoClock>().now();
 
-        // Overdue: outstandingQty > 0 AND now >= expectedReturnDate + 10 days
-        final overdueCount = distributions.where((d) {
-          if (d.outstandingQuantity <= 0) return false;
-          final threshold =
-              d.expectedYieldDueDate.add(const Duration(days: 10));
-          return now.isAfter(threshold) || now.isAtSameMomentAs(threshold);
-        }).length;
+            // Build a fast farmerId → name lookup
+            final farmerNameMap = {
+              for (final f in farmers) f.id: f.fullName,
+            };
+            String farmerName(String id) => farmerNameMap[id] ?? id;
 
-        // Reminder: outstandingQty > 0 AND dueDate <= now < dueDate + 10 days
-        final reminderCount = distributions.where((d) {
-          if (d.outstandingQuantity <= 0) return false;
-          final dueDate = d.expectedYieldDueDate;
-          final gracePeriodEnd = dueDate.add(const Duration(days: 10));
-          final isAfterOrOnDue =
-              now.isAfter(dueDate) || now.isAtSameMomentAs(dueDate);
-          final isBeforeGraceEnd = now.isBefore(gracePeriodEnd);
-          return isAfterOrOnDue && isBeforeGraceEnd;
-        }).length;
+            // ── Single source of truth: calcStage ──────────────────────────
+            int overdueCount = 0;
+            int reminderCount = 0;
 
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Action Needed',
-                style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            _AlertBanner(
-              title: '$overdueCount Overdue Yield Returns',
-              subtitle:
-                  'Grace period expired. Immediate action required.',
-              icon: Icons.error_outline,
-              color: Colors.red,
-              // Tab 0 = Action Needed in YieldTrackingPage
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRouter.yieldTracking,
-                arguments: 0,
-              ),
-            ),
-            const SizedBox(height: 12),
-            _AlertBanner(
-              title: '$reminderCount Reminder Yield Returns',
-              subtitle:
-                  'In 10-day grace period. Expected return date reached.',
-              icon: Icons.schedule,
-              color: Colors.orange,
-              // Tab 1 = Reminder in YieldTrackingPage
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRouter.yieldTracking,
-                arguments: 1,
-              ),
-            ),
-          ],
+            for (final d in distributions) {
+              final stage = calcStage(d, now);
+              if (stage == DistributionStage.actionNeeded) overdueCount++;
+              if (stage == DistributionStage.reminder) reminderCount++;
+            }
+
+            // ── Temporary debug logging ────────────────────────────────────
+            debugLogStages(
+              distributions: distributions,
+              now: now,
+              farmerName: farmerName,
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Action Needed',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                _AlertBanner(
+                  title: '$overdueCount Overdue Yield Returns',
+                  subtitle:
+                      'Grace period expired (14+ days). Immediate action required.',
+                  icon: Icons.error_outline,
+                  color: Colors.red,
+                  // Tab 0 = Action Needed in YieldTrackingPage
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    AppRouter.yieldTracking,
+                    arguments: 0,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _AlertBanner(
+                  title: '$reminderCount Reminder Yield Returns',
+                  subtitle:
+                      'Expected return date reached. Return due within 14 days.',
+                  icon: Icons.schedule,
+                  color: Colors.orange,
+                  // Tab 1 = Reminder in YieldTrackingPage
+                  onTap: () => Navigator.pushNamed(
+                    context,
+                    AppRouter.yieldTracking,
+                    arguments: 1,
+                  ),
+                ),
+              ],
+            );
+          },
         );
       },
     );

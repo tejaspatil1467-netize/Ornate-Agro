@@ -1,0 +1,76 @@
+﻿Analyzing Ornate-Agro...                                        
+
+   info - The imported package 'provider' isn't a dependency of the importing package - lib\app\app.dart:28:8 - depend_on_referenced_packages
+   info - The imported package 'provider' isn't a dependency of the importing package - lib\core\widgets\demo_mode_overlay.dart:3:8 - depend_on_referenced_packages
+warning - Unused import: '../../domain/entities/user_entity.dart' - lib\features\auth\data\datasources\auth_remote_datasource.dart:1:8 - unused_import
+warning - The value of the field '_lastActivityTime' isn't used - lib\features\auth\presentation\widgets\session_manager.dart:13:13 - unused_field
+   info - Use 'const' with the constructor to improve performance - lib\features\auth\presentation\widgets\session_manager.dart:30:7 - prefer_const_constructors
+warning - Unnecessary cast - lib\features\backtesting\data\services\file_parser_service.dart:67:24 - unnecessary_cast
+warning - Unnecessary cast - lib\features\backtesting\data\services\file_parser_service.dart:72:21 - unnecessary_cast
+warning - The value of the local variable 'content' isn't used - lib\features\backtesting\data\services\file_parser_service.dart:99:13 - unused_local_variable
+warning - The operand can't be 'null', so the condition is always 'true' - lib\features\backtesting\data\services\file_parser_service.dart:183:45 - unnecessary_null_comparison
+warning - The '!' will have no effect because the receiver can't be null - lib\features\backtesting\data\services\file_parser_service.dart:184:64 - unnecessary_non_null_assertion
+   info - Unnecessary braces in a string interpolation - lib\features\backtesting\data\services\file_parser_service.dart:199:29 - unnecessary_brace_in_string_interps
+   info - Unnecessary braces in a string interpolation - lib\features\backtesting\data\services\file_parser_service.dart:209:29 - unnecessary_brace_in_string_interps
+warning - Unused import: 'package:flutter/services.dart' - lib\features\backtesting\presentation\pages\backtest_page.dart:4:8 - unused_import
+warning - The value of the field '_isValidating' isn't used - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:38:8 - unused_field
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:84:24 - deprecated_member_use
+   info - Use 'const' with the constructor to improve performance - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:181:9 - prefer_const_constructors
+   info - Use 'const' literals as arguments to constructors of '@immutable' classes - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:182:21 - prefer_const_literals_to_create_immutables
+   info - Use 'const' with the constructor to improve performance - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:183:13 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:190:13 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\backtesting\presentation\widgets\input_sheet_upload.dart:435:15 - prefer_const_constructors
+   info - Unnecessary braces in a string interpolation - lib\features\backtesting\presentation\widgets\log_viewer.dart:100:27 - unnecessary_brace_in_string_interps
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\backtesting\presentation\widgets\log_viewer.dart:296:28 - deprecated_member_use
+   info - Use 'const' with the constructor to improve performance - lib\features\backtesting\presentation\widgets\template_manager.dart:37:13 - prefer_const_constructors
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\contact_log\presentation\pages\contact_log_page.dart:55:17 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\contact_log\presentation\pages\contact_log_page.dart:137:13 - deprecated_member_use
+   info - The import of 'package:provider/provider.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter_bloc/flutter_bloc.dart' - lib\features\dashboard\presentation\pages\dashboard_page.dart:4:8 - unnecessary_import
+   info - The imported package 'provider' isn't a dependency of the importing package - lib\features\dashboard\presentation\pages\dashboard_page.dart:4:8 - depend_on_referenced_packages
+warning - The declaration '_buildAlertsSection' isn't referenced - lib\features\dashboard\presentation\pages\dashboard_page.dart:281:10 - unused_element
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\dashboard\presentation\widgets\analytics_section.dart:122:11 - deprecated_member_use
+   info - Use 'const' with the constructor to improve performance - lib\features\dashboard\presentation\widgets\developer_footer.dart:66:13 - prefer_const_constructors
+   info - Use 'const' with the constructor to improve performance - lib\features\dashboard\presentation\widgets\developer_footer.dart:71:13 - prefer_const_constructors
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\distribution\presentation\pages\distribution_form_page.dart:231:25 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\distribution\presentation\pages\distribution_list_page.dart:188:17 - deprecated_member_use
+   info - Statements in an if should be enclosed in a block - lib\features\distribution\presentation\pages\distribution_list_page.dart:442:21 - curly_braces_in_flow_control_structures
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\farmers\presentation\pages\farmer_form_page.dart:287:23 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\farmers\presentation\pages\farmer_form_page.dart:313:19 - deprecated_member_use
+   info - The import of 'package:provider/provider.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter_bloc/flutter_bloc.dart' - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:7:8 - unnecessary_import
+   info - The imported package 'provider' isn't a dependency of the importing package - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:7:8 - depend_on_referenced_packages
+   info - 'groupValue' is deprecated and shouldn't be used. Use a RadioGroup ancestor to manage group value instead. This feature was deprecated after v3.32.0-0.0.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:353:19 - deprecated_member_use
+   info - 'onChanged' is deprecated and shouldn't be used. Use RadioGroup to handle value change instead. This feature was deprecated after v3.32.0-0.0.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:354:19 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:401:17 - deprecated_member_use
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:554:9 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:555:30 - use_build_context_synchronously
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:565:30 - use_build_context_synchronously
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1283:33 - deprecated_member_use
+   info - 'surfaceVariant' is deprecated and shouldn't be used. Use surfaceContainerHighest instead. This feature was deprecated after v3.18.0-0.1.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1314:46 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1349:17 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1366:17 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1436:28 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1540:26 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1542:47 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1672:45 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1698:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_by_category_page.dart:1735:36 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_list_page.dart:232:33 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_list_page.dart:505:56 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\farmers\presentation\pages\farmers_list_page.dart:539:56 - deprecated_member_use
+warning - Unused import: '../../../../shared/domain/entities/distribution_entity.dart' - lib\features\import_approval\domain\repositories\import_approval_repository.dart:2:8 - unused_import
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\reports\presentation\pages\reports_page.dart:193:17 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\reports\presentation\pages\reports_page.dart:207:17 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\reports\presentation\pages\reports_page.dart:250:32 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\reports\presentation\pages\reports_page.dart:293:29 - deprecated_member_use
+   info - 'withOpacity' is deprecated and shouldn't be used. Use .withValues() to avoid precision loss - lib\features\reports\presentation\pages\reports_page.dart:344:30 - deprecated_member_use
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\features\reports\presentation\pages\reports_page.dart:376:15 - deprecated_member_use
+
+flutter : 64 issues found. (ran in 4.9s)
+At line:1 char:1
++ flutter analyze 2>&1 | Out-File -FilePath analyze_result.txt 
+-Encodin ...
++ ~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (64 issues found. (ran 
+    in 4.9s):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 

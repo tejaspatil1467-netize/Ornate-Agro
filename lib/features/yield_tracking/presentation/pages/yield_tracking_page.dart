@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../../../core/services/demo_clock.dart';
+import '../../../../core/utils/distribution_stage_helper.dart';
 import '../../../../shared/domain/entities/distribution_entity.dart';
 import '../../../../shared/domain/entities/farmer_entity.dart';
 import '../../../distribution/presentation/bloc/distribution_bloc.dart';
@@ -92,38 +95,33 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
 
               final distributions = dState.distributions ?? [];
               final farmers = fState.farmers ?? [];
-              final now = DateTime.now();
+              final now = context.read<DemoClock>().now();
 
-              // Action Needed: outstandingQty > 0 AND now >= dueDate + 10 days
-              final actionNeeded = distributions.where((d) {
-                if (d.outstandingQuantity <= 0) return false;
-                final gracePeriodEnd =
-                    d.expectedYieldDueDate.add(const Duration(days: 10));
-                return now.isAfter(gracePeriodEnd) ||
-                    now.isAtSameMomentAs(gracePeriodEnd);
-              }).toList();
+              // ── Single source of truth: calcStage ──────────────────────
+              final actionNeeded = <DistributionEntity>[];
+              final reminder    = <DistributionEntity>[];
+              final pending     = <DistributionEntity>[];
+              final fulfilled   = <DistributionEntity>[];
 
-              // Reminder: outstandingQty > 0 AND dueDate <= now < dueDate + 10 days
-              final reminder = distributions.where((d) {
-                if (d.outstandingQuantity <= 0) return false;
-                final dueDate = d.expectedYieldDueDate;
-                final gracePeriodEnd = dueDate.add(const Duration(days: 10));
-                final isAfterOrOnDue =
-                    now.isAfter(dueDate) || now.isAtSameMomentAs(dueDate);
-                final isBeforeGraceEnd = now.isBefore(gracePeriodEnd);
-                return isAfterOrOnDue && isBeforeGraceEnd;
-              }).toList();
+              for (final d in distributions) {
+                switch (calcStage(d, now)) {
+                  case DistributionStage.actionNeeded:
+                    actionNeeded.add(d);
+                  case DistributionStage.reminder:
+                    reminder.add(d);
+                  case DistributionStage.pending:
+                    pending.add(d);
+                  case DistributionStage.fulfilled:
+                    fulfilled.add(d);
+                }
+              }
 
-              // Pending: outstandingQty > 0 AND now < dueDate
-              final pending = distributions.where((d) {
-                if (d.outstandingQuantity <= 0) return false;
-                return now.isBefore(d.expectedYieldDueDate);
-              }).toList();
-
-              // Fulfilled: fully returned (outstandingQty == 0)
-              final fulfilled = distributions
-                  .where((d) => d.outstandingQuantity <= 0)
-                  .toList();
+              // ── Temporary debug logging ───────────────────────────────
+              debugLogStages(
+                distributions: distributions,
+                now: now,
+                farmerName: (id) => _getFarmerName(id, farmers),
+              );
 
               return Column(
                 children: [
@@ -191,7 +189,7 @@ class _YieldTrackingPageState extends State<YieldTrackingPage>
             child: _SummaryCard(
               title: 'Reminders',
               value: reminder.length.toString(),
-              subtitle: 'In 10-day grace period',
+              subtitle: 'Return date reached, <14 days',
               color: Colors.orange,
               icon: Icons.schedule,
             ),

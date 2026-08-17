@@ -3,8 +3,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../../../shared/domain/entities/farmer_entity.dart';
 import '../../../../shared/domain/entities/distribution_entity.dart';
+import '../../../../shared/domain/entities/crop_type_entity.dart';
 import '../../../farmers/presentation/bloc/farmer_bloc.dart';
 import '../../../distribution/presentation/bloc/distribution_bloc.dart';
+import '../../../crop_config/presentation/bloc/crop_type_bloc.dart';
 import '../../domain/services/report_export_service.dart';
 
 class ReportsPage extends StatefulWidget {
@@ -72,7 +74,14 @@ class _ReportsPageState extends State<ReportsPage>
               return TabBarView(
                 controller: _tabController,
                 children: [
-                  _buildGeneralTab(farmers, distributions),
+                  BlocBuilder<CropTypeBloc, CropTypeState>(
+                    builder: (context, cropTypeState) {
+                      final cropTypes =
+                          cropTypeState.cropTypes ?? [];
+                      return _buildGeneralTab(
+                          farmers, distributions, cropTypes);
+                    },
+                  ),
                   _buildSleepyTab(farmers, distributions),
                   _buildBlacklistTab(farmers, distributions),
                   _buildReminderTab(farmers, distributions),
@@ -93,7 +102,9 @@ class _ReportsPageState extends State<ReportsPage>
   }
 
   Widget _buildGeneralTab(
-      List<FarmerEntity> farmers, List<DistributionEntity> distributions) {
+      List<FarmerEntity> farmers,
+      List<DistributionEntity> distributions,
+      List<CropTypeEntity> cropTypes) {
     // Apply filters
     var filteredFarmers = farmers.toList();
     if (_selectedVillage != null) {
@@ -115,12 +126,19 @@ class _ReportsPageState extends State<ReportsPage>
 
     // Get filter options
     final villages = farmers.map((f) => f.village).toSet().toList()..sort();
-    final cropTypes = farmers.map((f) => f.assignedCropTypeId).toSet().toList()
-      ..sort();
+    // Build a lookup map: cropTypeId -> cropName for display
+    final cropTypeMap = {for (final ct in cropTypes) ct.id: ct.name};
+    // Only include crop types that are actually assigned to at least one farmer
+    final assignedCropTypeIds =
+        farmers.map((f) => f.assignedCropTypeId).toSet();
+    final filteredCropTypes = cropTypes
+        .where((ct) => assignedCropTypeIds.contains(ct.id))
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
 
     return Column(
       children: [
-        _buildFilterPanel(villages, cropTypes),
+        _buildFilterPanel(villages, filteredCropTypes, cropTypeMap),
         const Divider(height: 1),
         Expanded(
           child: filteredFarmers.isEmpty
@@ -144,7 +162,7 @@ class _ReportsPageState extends State<ReportsPage>
                         ),
                         title: Text(f.fullName),
                         subtitle: Text(
-                            'Village: ${f.village} • Crop: ${f.assignedCropTypeId}\nOutstanding Yield: $outstanding'),
+                            'Village: ${f.village} • Crop: ${cropTypeMap[f.assignedCropTypeId] ?? f.assignedCropTypeId}\nOutstanding Yield: $outstanding'),
                         trailing: Text(f.classification.name.toUpperCase()),
                         isThreeLine: true,
                       ),
@@ -156,7 +174,11 @@ class _ReportsPageState extends State<ReportsPage>
     );
   }
 
-  Widget _buildFilterPanel(List<String> villages, List<String> cropTypes) {
+  Widget _buildFilterPanel(
+    List<String> villages,
+    List<CropTypeEntity> cropTypes,
+    Map<String, String> cropTypeMap,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       color: Theme.of(context).colorScheme.surface,
@@ -213,7 +235,8 @@ class _ReportsPageState extends State<ReportsPage>
                       EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
                 items: cropTypes
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .map((ct) => DropdownMenuItem(
+                        value: ct.id, child: Text(ct.name)))
                     .toList(),
                 onChanged: (val) => setState(() => _selectedCropType = val),
               ),
